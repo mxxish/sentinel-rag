@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sentinel RAG — Hybrid Retrieval Playground</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --panel-2: #18223d;
+      --border: #263459;
+      --text: #e6ecf8;
+      --muted: #93a3c6;
+      --accent: #5eead4;
+      --accent-2: #60a5fa;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #162244 0%, var(--bg) 52%);
+      color: var(--text); min-height: 100vh;
+    }
+    header {
+      padding: 20px 28px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      background: rgba(11, 16, 32, 0.8); backdrop-filter: blur(8px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; color: #081224; font-weight: 800;
+    }
+    h1 { font-size: 1.15rem; margin: 0; }
+    .subtitle { font-size: 0.82rem; color: var(--muted); }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 0.78rem;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--accent);
+    }
+    main { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    .card h2 { font-size: 0.95rem; margin: 0 0 12px; color: var(--text); display: flex; align-items: center; justify-content: space-between; }
+    textarea, input, select {
+      width: 100%; background: #0d1427; color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 0.92rem;
+    }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); }
+    .row { display: flex; gap: 10px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+    button {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #071222; border: none; border-radius: 9px; padding: 10px 16px;
+      font-weight: 700; cursor: pointer; font-size: 0.88rem;
+    }
+    button.secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .answer-box {
+      margin-top: 16px; padding: 14px; border-radius: 10px;
+      background: var(--panel-2); border-left: 3px solid var(--accent); line-height: 1.55;
+    }
+    .meta-strip { display: flex; gap: 14px; font-size: 0.78rem; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+    .result-item {
+      margin-top: 10px; padding: 12px; border-radius: 10px;
+      background: #0d1427; border: 1px solid var(--border);
+    }
+    .result-head { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--accent-2); margin-bottom: 6px; }
+    .result-text { font-size: 0.86rem; color: #cbd5e1; line-height: 1.45; white-space: pre-wrap; }
+    .doc-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 9px 10px; border-radius: 8px; background: #0d1427; border: 1px solid var(--border);
+      margin-bottom: 8px; font-size: 0.84rem;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; margin-top: 10px; }
+    th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .error { color: var(--danger); font-size: 0.85rem; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">S</div>
+      <div>
+        <h1>Sentinel RAG</h1>
+        <div class="subtitle">Hybrid BM25 + TF-IDF Cosine Retrieval (RRF) &amp; Grounding Evaluator</div>
+      </div>
+    </div>
+    <span class="pill" id="statusPill">Loading index…</span>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2>Ask Your Knowledge Base</h2>
+      <textarea id="queryInput" rows="3" placeholder="e.g. How does Reciprocal Rank Fusion combine lexical and vector scores?"></textarea>
+      <div class="row">
+        <select id="modeSelect" style="width:auto">
+          <option value="hybrid">Hybrid (RRF)</option>
+          <option value="bm25">BM25 Lexical</option>
+          <option value="vector">TF-IDF Vector</option>
+        </select>
+        <select id="topKSelect" style="width:auto">
+          <option value="3">Top 3</option>
+          <option value="5" selected>Top 5</option>
+          <option value="8">Top 8</option>
+        </select>
+        <button id="askBtn">Run Query</button>
+      </div>
+      <div id="queryError" class="error"></div>
+      <div id="answerContainer"></div>
+      <div id="resultsContainer"></div>
+    </section>
+
+    <aside style="display:flex;flex-direction:column;gap:20px;">
+      <section class="card">
+        <h2>Indexed Documents <button class="secondary" id="refreshBtn" style="padding:5px 10px;font-size:0.76rem">Refresh</button></h2>
+        <div id="docsList"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:14px 0" />
+        <h2 style="font-size:0.86rem">Quick Ingest Note</h2>
+        <input id="noteTitle" placeholder="architecture-notes.md" style="margin-bottom:8px" />
+        <textarea id="noteBody" rows="3" placeholder="Paste Markdown or plain text to index…"></textarea>
+        <div class="row">
+          <button class="secondary" id="ingestBtn">Index Text</button>
+          <label class="secondary" style="padding:9px 12px;border-radius:9px;cursor:pointer;font-size:0.84rem;border:1px solid var(--border);background:var(--panel-2)">
+            Upload File
+            <input type="file" id="fileInput" accept=".md,.txt,.json,.html,.htm" style="display:none" />
+          </label>
+        </div>
+        <div id="ingestMsg" class="subtitle" style="margin-top:8px"></div>
+      </section>
+
+      <section class="card">
+        <h2>Retrieval Benchmark <button class="secondary" id="evalBtn" style="padding:5px 10px;font-size:0.76rem">Run Eval</button></h2>
+        <div class="subtitle">Compares BM25 vs Vector vs Hybrid RRF on <code>benchmarks/eval_set.json</code>.</div>
+        <div id="evalOutput"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+    async function loadHealthAndDocs() {
+      const [hRes, dRes] = await Promise.all([fetch('/api/health'), fetch('/api/documents')]);
+      const h = await hRes.json();
+      const d = await dRes.json();
+      document.getElementById('statusPill').textContent = `${h.documents} docs · ${h.chunks} chunks · ${h.llm_configured ? 'LLM + RRF' : 'Local Extractive'}`;
+      const list = document.getElementById('docsList');
+      if (!d.documents.length) {
+        list.innerHTML = '<div class="subtitle">No documents indexed yet.</div>';
+        return;
+      }
+      list.innerHTML = d.documents.map((doc) => `
+        <div class="doc-item">
+          <div>
+            <strong>${esc(doc.source)}</strong>
+            <div class="subtitle">${doc.chunk_count} chunks · ${doc.total_chars} chars</div>
+          </div>
+          <button class="secondary" style="padding:4px 8px;font-size:0.75rem" onclick="deleteDoc('${esc(doc.doc_id)}')">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    async function deleteDoc(id) {
+      await fetch(`/api/documents/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      loadHealthAndDocs();
+    }
+
+    document.getElementById('askBtn').addEventListener('click', async () => {
+      const query = document.getElementById('queryInput').value.trim();
+      const err = document.getElementById('queryError');
+      err.textContent = '';
+      if (!query) { err.textContent = 'Please enter a question.'; return; }
+      const btn = document.getElementById('askBtn');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            query,
+            mode: document.getElementById('modeSelect').value,
+            top_k: Number(document.getElementById('topKSelect').value),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) { err.textContent = data.detail || 'Query failed'; return; }
+        const ans = data.answer;
+        document.getElementById('answerContainer').innerHTML = `
+          <div class="answer-box">
+            <div>${esc(ans.answer)}</div>
+            <div class="meta-strip">
+              <span>Generator: <strong>${esc(ans.generator)}</strong></span>
+              <span>Faithfulness: <strong>${(ans.faithfulness_score * 100).toFixed(1)}%</strong></span>
+              <span>Citations: <strong>${ans.citations.length}</strong></span>
+            </div>
+          </div>`;
+        document.getElementById('resultsContainer').innerHTML = data.results.map((r) => `
+          <div class="result-item">
+            <div class="result-head">
+              <span>[${r.rank}] ${esc(r.source)}</span>
+              <span>score=${r.score.toFixed(4)} · bm25=${r.bm25_score.toFixed(2)} · vec=${r.vector_score.toFixed(3)}</span>
+            </div>
+            <div class="result-text">${esc(r.text)}</div>
+          </div>`).join('');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.getElementById('ingestBtn').addEventListener('click', async () => {
+      const source = document.getElementById('noteTitle').value.trim();
+      const text = document.getElementById('noteBody').value.trim();
+      const msg = document.getElementById('ingestMsg');
+      if (!source || text.length < 10) { msg.textContent = 'Provide a filename and at least 10 characters.'; return; }
+      const res = await fetch('/api/ingest', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, text }),
+      });
+      const data = await res.json();
+      msg.textContent = res.ok ? `Indexed ${data.source} (+${data.added_chunks} chunks).` : (data.detail || 'Error');
+      if (res.ok) { document.getElementById('noteBody').value = ''; loadHealthAndDocs(); }
+    });
+
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      document.getElementById('ingestMsg').textContent = res.ok ? `Uploaded ${data.source} (+${data.added_chunks} chunks).` : (data.detail || 'Upload failed');
+      e.target.value = '';
+      loadHealthAndDocs();
+    });
+
+    document.getElementById('evalBtn').addEventListener('click', async () => {
+      const out = document.getElementById('evalOutput');
+      out.innerHTML = '<div class="subtitle" style="margin-top:8px">Running benchmark…</div>';
+      const res = await fetch('/api/evaluate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ k: 3 }),
+      });
+      const data = await res.json();
+      if (!res.ok) { out.innerHTML = `<div class="error">${esc(data.detail || 'Eval failed')}</div>`; return; }
+      const rows = Object.values(data.modes).map((m) => `
+        <tr>
+          <td><strong>${esc(m.mode)}</strong></td>
+          <td>${(m.hit_rate_at_k * 100).toFixed(0)}%</td>
+          <td>${m.mrr.toFixed(3)}</td>
+          <td>${m.ndcg_at_k.toFixed(3)}</td>
+          <td>${(m.keyword_coverage * 100).toFixed(0)}%</td>
+        </tr>`).join('');
+      out.innerHTML = `<table><thead><tr><th>Mode</th><th>Hit@3</th><th>MRR</th><th>NDCG</th><th>KW Cov</th></tr></thead><tbody>${rows}</tbody></table>`;
+    });
+
+    document.getElementById('refreshBtn').addEventListener('click', loadHealthAndDocs);
+    loadHealthAndDocs();
+  </script>
+</body>
+</html>

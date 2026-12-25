@@ -1,0 +1,27 @@
+[
+  {
+    "query": "How does Reciprocal Rank Fusion combine BM25 and vector rankings?",
+    "relevant_sources": ["hybrid_retrieval.md"],
+    "expected_keywords": ["reciprocal rank fusion", "60", "bm25"]
+  },
+  {
+    "query": "Which security headers defend against clickjacking and MIME sniffing?",
+    "relevant_sources": ["api_security.md"],
+    "expected_keywords": ["x-frame-options", "nosniff"]
+  },
+  {
+    "query": "How do you prevent path traversal vulnerabilities during file uploads?",
+    "relevant_sources": ["api_security.md"],
+    "expected_keywords": ["allowlist", "is_relative_to", "filename"]
+  },
+  {
+    "query": "What is the difference between readinessProbe and livenessProbe?",
+    "relevant_sources": ["kubernetes_reliability.md"],
+    "expected_keywords": ["readiness", "liveness"]
+  },
+  {
+    "query": "How much monthly error budget does a 99.9% availability SLO provide?",
+    "relevant_sources": ["kubernetes_reliability.md"],
+    "expected_keywords": ["43.8", "error budget"]
+  }
+]
